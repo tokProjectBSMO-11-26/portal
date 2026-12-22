@@ -18,7 +18,7 @@ jobs:
     env:
       ROLLBACK_VERSION: ${{ inputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: О-2 развёртывание прошлой версии
         env:
           GHCR_USER: ${{ github.actor }}

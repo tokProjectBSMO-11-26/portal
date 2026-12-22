@@ -17,7 +17,7 @@ jobs:
       image: ${{ steps.img.outputs.name }}
       digest: ${{ steps.push.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
@@ -59,7 +59,7 @@ jobs:
     runs-on: ubuntu-latest  # всё в GitHub: своих серверов не нужно
     environment: Dev
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Развёртывание на Dev
         env:
           GHCR_USER: ${{ github.actor }}
@@ -71,7 +71,7 @@ jobs:
     runs-on: ubuntu-latest  # всё в GitHub: своих серверов не нужно
     environment: Test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Развёртывание на Test
         env:
           GHCR_USER: ${{ github.actor }}
