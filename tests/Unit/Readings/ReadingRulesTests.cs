@@ -4,7 +4,7 @@ using Xunit;
 namespace Portal.Unit.Readings;
 
 // ТС-05. Номер истории замените на номер issue «Передача показаний двухтарифного счётчика».
-[Trait("Story", "142")]
+[Trait("Story", "25")]
 public class ReadingRulesTests
 {
     [Fact]
