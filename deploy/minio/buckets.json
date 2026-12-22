@@ -1,0 +1,1 @@
+{ "buckets": [ { "name": "receipts", "versioning": true }, { "name": "attachments", "versioning": true } ] }

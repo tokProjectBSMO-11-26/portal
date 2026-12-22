@@ -1,0 +1,5 @@
+{
+  "features": [
+    { "name": "two-tariff-readings", "story": "<номер>", "prod": false }
+  ]
+}
