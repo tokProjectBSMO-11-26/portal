@@ -24,7 +24,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       rc: ${{ steps.v.outputs.rc }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
@@ -50,7 +50,7 @@ jobs:
       image: ${{ steps.img.outputs.name }}
       digest: ${{ steps.push.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
@@ -89,7 +89,7 @@ jobs:
     runs-on: ubuntu-latest  # всё в GitHub: своих серверов не нужно
     environment: Test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: RC на Test
         env:
           GHCR_USER: ${{ github.actor }}
@@ -113,7 +113,7 @@ jobs:
     runs-on: ubuntu-latest  # всё в GitHub: своих серверов не нужно
     environment: Stage
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: RC на Stage (согласовано QA)
         env:
           GHCR_USER: ${{ github.actor }}
@@ -131,7 +131,7 @@ jobs:
     runs-on: ubuntu-latest  # всё в GitHub: своих серверов не нужно
     environment: Prod
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Р-3 проверка окна и заморозки
         env:
           WINDOW_OVERRIDE: ${{ inputs.window_override }}
@@ -149,7 +149,7 @@ jobs:
     needs: [prepare, build-rc, deploy-prod]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN || github.token }}
