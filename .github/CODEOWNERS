@@ -1,0 +1,7 @@
+# ПВ-10: владельцы путей.
+/src/**/Migrations/   @tokProjectBSMO-11-26/tl
+/.github/             @tokProjectBSMO-11-26/devops
+/deploy/              @tokProjectBSMO-11-26/devops
+/tests/manual/        @tokProjectBSMO-11-26/qa
+/docs/testing/        @tokProjectBSMO-11-26/qa
+/docs/rollout/        @tokProjectBSMO-11-26/po
