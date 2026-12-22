@@ -1,0 +1,44 @@
+name: W1 pr-check
+on:
+  push:
+    branches: ["feature/**", "hotfix/**"]
+  pull_request:
+    branches: ["main", "release/**"]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Имя ветки (раздел 5.2)
+        env:
+          CHECK_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: bash scripts/check-branch.sh "$CHECK_BRANCH"
+      - name: Ссылка на историю или дефект
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: bash scripts/check-pr-link.sh
+      - name: Миграции (раздел 6.2)
+        run: bash scripts/check-migrations.sh
+
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: ТС-05 модульные тесты и покрытие не ниже 80 %
+        run: >
+          dotnet test tests/Unit
+          /p:CollectCoverage=true /p:Threshold=80 /p:ThresholdType=line
+          /p:Include="[Portal.Api]*" /p:ExcludeByFile="**/Program.cs"
+      - name: ТС-06 интеграционные тесты
+        if: github.event_name == 'pull_request'
+        run: dotnet test tests/Integration

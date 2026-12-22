@@ -1,0 +1,28 @@
+name: Дефект
+description: Несоответствие (ТС-10)
+type: Дефект
+body:
+  - type: input
+    id: env
+    attributes: { label: "Среда и версия образа", placeholder: "Stage, 1.1.0-rc.2, sha256:…" }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: Шаги воспроизведения }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: Ожидаемый результат }
+    validations: { required: true }
+  - type: textarea
+    id: actual
+    attributes: { label: Фактический результат }
+    validations: { required: true }
+  - type: dropdown
+    id: level
+    attributes:
+      label: Уровень (ставит QA)
+      options: ["1 — критический", "2 — высокий", "3 — средний", "4 — низкий"]
+    validations: { required: true }
+  - type: markdown
+    attributes: { value: "Вложения — без персональных данных. Приоритет ставит PO в поле проекта." }

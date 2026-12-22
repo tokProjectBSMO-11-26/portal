@@ -1,0 +1,17 @@
+name: Прогон
+description: Прогон тестового набора на образе (ТС-11)
+type: Прогон
+title: "Прогон: <набор> <версия>, <среда>"
+body:
+  - type: input
+    id: image
+    attributes: { label: "Образ (версия и digest)" }
+    validations: { required: true }
+  - type: textarea
+    id: cases
+    attributes:
+      label: Тест-кейсы и результат
+      value: |
+        - [ ] TC-0001 — пройден / провален / заблокирован
+        - [ ] TC-0002 —
+        - [ ] TC-0101 —

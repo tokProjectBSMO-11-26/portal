@@ -1,0 +1,29 @@
+name: W1 qa-approval
+# Часть W1 для PR в release/*: одобрение участника группы qa (логины — в переменной QA_LOGINS).
+on:
+  pull_request:
+    branches: ["release/**"]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  qa-approval:
+    # Только для PR в release/*: нужно одобрение участника из переменной QA_LOGINS.
+    if: startsWith(github.event.pull_request.base.ref, 'release/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Одобрение QA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QA_LOGINS: ${{ vars.QA_LOGINS }}
+        run: |
+          approvers=$(gh api "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/reviews" \
+            --jq '[.[] | select(.state=="APPROVED") | .user.login] | unique | .[]')
+          for qa in ${QA_LOGINS//,/ }; do
+            if grep -qx "$qa" <<<"$approvers"; then echo "Одобрено QA: $qa"; exit 0; fi
+          done
+          echo "::error::Нет одобрения участника группы qa ($QA_LOGINS)"; exit 1

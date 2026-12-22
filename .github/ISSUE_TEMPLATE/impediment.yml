@@ -1,0 +1,11 @@
+name: Препятствие
+description: То, что мешает работе (УП-08)
+type: Препятствие
+body:
+  - type: textarea
+    id: what
+    attributes: { label: Что мешает }
+    validations: { required: true }
+  - type: textarea
+    id: resolution
+    attributes: { label: "Как снято, причина" }

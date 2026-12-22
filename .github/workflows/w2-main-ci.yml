@@ -1,0 +1,92 @@
+name: W2 main-ci
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency: main-ci
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      image: ${{ steps.img.outputs.name }}
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: ТС-05 и ТС-06
+        run: |
+          dotnet test tests/Unit
+          dotnet test tests/Integration
+      - name: Версия X.Y.0-dev.N
+        id: ver
+        run: echo "version=$(cat version.txt)-dev.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+      - name: Имя образа
+        id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Образ (ВП-02) собирается один раз
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.img.outputs.name }}:${{ steps.ver.outputs.version }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+      - name: Сканирование Trivy (ТС-08)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.img.outputs.name }}@${{ steps.push.outputs.digest }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"  # отчёт для ТС-08, решение по уязвимостям — в Go/No-Go
+
+  deploy-dev:
+    needs: build
+    runs-on: ubuntu-latest  # всё в GitHub: своих серверов не нужно
+    environment: Dev
+    steps:
+      - uses: actions/checkout@v4
+      - name: Развёртывание на Dev
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: bash scripts/deploy.sh dev 8081 "${{ needs.build.outputs.image }}@${{ needs.build.outputs.digest }}" "${{ needs.build.outputs.version }}"
+
+  deploy-test:
+    needs: [build, deploy-dev]
+    runs-on: ubuntu-latest  # всё в GitHub: своих серверов не нужно
+    environment: Test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Развёртывание на Test
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: bash scripts/deploy.sh test 8082 "${{ needs.build.outputs.image }}@${{ needs.build.outputs.digest }}" "${{ needs.build.outputs.version }}"
+      - name: Дымовой набор
+        run: bash scripts/smoke.sh http://localhost:8082 "${{ needs.build.outputs.version }}"
+      - name: Тест-кейсы API (таблица для прогона QA)
+        env:
+          TEST_IMAGE: ${{ needs.build.outputs.image }}@${{ needs.build.outputs.digest }}
+        run: |
+          printf 'Образ на Test — `%s`\n\n' "$TEST_IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/api-cases.sh http://localhost:8082 "${{ needs.build.outputs.version }}"
+      - name: ТС-07 сквозные тесты (Playwright в контейнере)
+        run: |
+          docker run --rm --add-host=host.docker.internal:host-gateway \
+            -e BASE_URL=http://host.docker.internal:8082 -v "$PWD/tests/e2e:/e2e" -w /e2e \
+            mcr.microsoft.com/playwright:v1.49.1-jammy sh -c "npm install --silent && npx playwright test"

@@ -1,0 +1,169 @@
+name: W3 release
+on:
+  workflow_dispatch:
+    inputs:
+      window_override:
+        description: "Внеплановое окно (только по решению PO и TL, раздел 8.5)"
+        type: boolean
+        default: false
+      override_reason:
+        description: "Основание внепланового окна"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency: release-${{ github.ref_name }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      rc: ${{ steps.v.outputs.rc }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+      - name: Проверка ветки и номер RC
+        id: v
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^release/[0-9]+\.[0-9]+$ ]] || { echo "::error::W3 запускается только на release/X.Y (ПВ-8)"; exit 1; }
+          version=$(cat version.txt)
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || { echo "::error::В version.txt ожидается X.Y.Z"; exit 1; }
+          [[ "release/${version%.*}" == "$GITHUB_REF_NAME" ]] || { echo "::error::version.txt ($version) не совпадает с веткой $GITHUB_REF_NAME"; exit 1; }
+          git fetch --tags --force
+          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then echo "::error::Версия $version уже выпущена"; exit 1; fi
+          n=$(( $(git tag -l "v$version-rc.*" | wc -l) + 1 ))
+          rc="$version-rc.$n"
+          git tag "v$rc" && git push origin "v$rc"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+
+  build-rc:
+    needs: prepare
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.img.outputs.name }}
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: ТС-05 и ТС-06
+        run: |
+          dotnet test tests/Unit
+          dotnet test tests/Integration
+
+      - name: Имя образа
+        id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Образ RC (ВП-03)
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.img.outputs.name }}:${{ needs.prepare.outputs.rc }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+      - name: Сканирование Trivy (ТС-08)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ steps.img.outputs.name }}@${{ steps.push.outputs.digest }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"  # отчёт для ТС-08, решение по уязвимостям — в Go/No-Go
+
+  deploy-test:
+    needs: [prepare, build-rc]
+    runs-on: ubuntu-latest  # всё в GitHub: своих серверов не нужно
+    environment: Test
+    steps:
+      - uses: actions/checkout@v4
+      - name: RC на Test
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: bash scripts/deploy.sh test 8082 "${{ needs.build-rc.outputs.image }}@${{ needs.build-rc.outputs.digest }}" "${{ needs.prepare.outputs.rc }}"
+      - run: bash scripts/smoke.sh http://localhost:8082 "${{ needs.prepare.outputs.rc }}"
+      - name: Тест-кейсы API (таблица для прогона QA)
+        env:
+          TEST_IMAGE: ${{ needs.build-rc.outputs.image }}@${{ needs.build-rc.outputs.digest }}
+        run: |
+          printf 'Образ на Test — `%s`\n\n' "$TEST_IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/api-cases.sh http://localhost:8082 "${{ needs.prepare.outputs.rc }}"
+      - name: ТС-07 сквозные тесты
+        run: |
+          docker run --rm --add-host=host.docker.internal:host-gateway \
+            -e BASE_URL=http://host.docker.internal:8082 -v "$PWD/tests/e2e:/e2e" -w /e2e \
+            mcr.microsoft.com/playwright:v1.49.1-jammy sh -c "npm install --silent && npx playwright test"
+
+  deploy-stage:
+    needs: [prepare, build-rc, deploy-test]
+    runs-on: ubuntu-latest  # всё в GitHub: своих серверов не нужно
+    environment: Stage
+    steps:
+      - uses: actions/checkout@v4
+      - name: RC на Stage (согласовано QA)
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: bash scripts/deploy.sh stage 8083 "${{ needs.build-rc.outputs.image }}@${{ needs.build-rc.outputs.digest }}" "${{ needs.prepare.outputs.rc }}"
+      - run: bash scripts/smoke.sh http://localhost:8083 "${{ needs.prepare.outputs.rc }}"
+      - name: ТС-08 нагрузка (k6)
+        run: |
+          docker run --rm --add-host=host.docker.internal:host-gateway \
+            -e BASE_URL=http://host.docker.internal:8083 -v "$PWD/tests/load:/load" \
+            grafana/k6:0.55.0 run /load/readings.js
+
+  deploy-prod:
+    needs: [prepare, build-rc, deploy-stage]
+    runs-on: ubuntu-latest  # всё в GitHub: своих серверов не нужно
+    environment: Prod
+    steps:
+      - uses: actions/checkout@v4
+      - name: Р-3 проверка окна и заморозки
+        env:
+          WINDOW_OVERRIDE: ${{ inputs.window_override }}
+          OVERRIDE_REASON: ${{ inputs.override_reason }}
+        run: bash scripts/check-window.sh
+      - name: Р-7 развёртывание по digest
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: bash scripts/deploy.sh prod 8084 "${{ needs.build-rc.outputs.image }}@${{ needs.build-rc.outputs.digest }}" "${{ needs.prepare.outputs.version }}"
+      - name: Р-8 дымовой набор
+        run: bash scripts/smoke.sh http://localhost:8084 "${{ needs.prepare.outputs.version }}"
+
+  publish:
+    needs: [prepare, build-rc, deploy-prod]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Р-9 тег vX.Y.Z, образ X.Y.Z, выпуск GitHub (ВП-04, ВП-05)
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+        run: |
+          v="${{ needs.prepare.outputs.version }}"
+          docker buildx imagetools create -t "${{ needs.build-rc.outputs.image }}:$v" "${{ needs.build-rc.outputs.image }}@${{ needs.build-rc.outputs.digest }}"
+          git tag "v$v" "v${{ needs.prepare.outputs.rc }}^{commit}" && git push origin "v$v"
+          gh release create "v$v" --title "Портал $v" --generate-notes \
+            --notes "Образ: ${{ needs.build-rc.outputs.image }}@${{ needs.build-rc.outputs.digest }}"

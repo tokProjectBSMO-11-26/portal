@@ -1,0 +1,28 @@
+name: История
+description: Пользовательская история (УП-04)
+type: История
+body:
+  - type: textarea
+    id: story
+    attributes:
+      label: История
+      placeholder: Как клиент, я хочу …, чтобы …
+    validations: { required: true }
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Критерии приёмки
+      placeholder: "1. …\n2. …"
+    validations: { required: true }
+  - type: textarea
+    id: tests
+    attributes:
+      label: Тестовые идеи QA
+  - type: checkboxes
+    id: dor
+    attributes:
+      label: Готова к взятию (DoR)
+      options:
+        - label: Оценка не больше 3 дней
+        - label: Зависимости сняты
+        - label: Для интерфейса есть макет

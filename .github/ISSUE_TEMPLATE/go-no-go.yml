@@ -1,0 +1,27 @@
+name: Go/No-Go
+description: Чек-лист решения о выпуске (ВП-06)
+title: "Go/No-Go <версия>"
+body:
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Чек-лист (раздел 8.4)
+      options:
+        - label: 1. Истории вехи закончены или перенесены (PO)
+        - label: 2. RC собран из release/1.x, digest зафиксирован (DevOps)
+        - label: 3. Регрессия завершена, критерии выхода выполнены (QA)
+        - label: 4. Нет открытых дефектов уровней 1–2 (QA)
+        - label: 5. Нагрузка в норме, нет критических и высоких уязвимостей (QA, ИБ)
+        - label: 6. Миграции проверены, откат на Stage выполнен (TL)
+        - label: 7. План отката готов, прошлый образ доступен (DevOps)
+        - label: 8. Резервная копия сделана и проверена (DevOps)
+        - label: 9. Примечания к выпуску переданы в контакт-центр (PO)
+        - label: 10. Флаги новых функций в Prod выключены (DevOps)
+        - label: 11. Окно вне заморозки, дежурные назначены (SM)
+        - label: 12. ИБ подтвердил проверку (ИБ)
+  - type: textarea
+    id: report
+    attributes: { label: Тест-отчёт (ТС-12) }
+  - type: dropdown
+    id: decision
+    attributes: { label: Решение PO, options: [Go, No-Go] }
