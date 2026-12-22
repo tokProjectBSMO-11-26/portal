@@ -40,7 +40,7 @@ jobs:
           password: ${{ github.token }}
       - name: Образ (ВП-02) собирается один раз
         id: push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           push: true
